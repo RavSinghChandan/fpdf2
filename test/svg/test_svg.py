@@ -6170,3 +6170,50 @@ def test_svg_image_with_zero_size_viewbox_keeping_aspect_ratio(viewbox, size):
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}"><rect width="5" height="5"/></svg>'
     pdf.image(BytesIO(svg.encode()), keep_aspect_ratio=True, **size)
     assert b" re" not in bytes(pdf.pages[1].contents)
+
+
+@pytest.mark.parametrize(
+    "size",
+    [
+        'width="-20"',
+        'height="-20"',
+        'width="-50%"',
+        'height="-2mm"',
+        'width="-20" height="-20"',
+    ],
+)
+@pytest.mark.parametrize("element", ["svg", "symbol", "use"])
+def test_svg_negative_viewport_size_is_ignored(element, size):
+    def render(attributes):
+        sizes = dict.fromkeys(("svg", "symbol", "use"), "")
+        sizes[element] = attributes
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" {sizes["svg"]} '
+            f'viewBox="0 0 100 50"><symbol id="s" viewBox="0 0 10 10" '
+            f'{sizes["symbol"]}><rect width="10" height="10"/></symbol>'
+            f'<use href="#s" {sizes["use"]}/></svg>'
+        )
+        pdf = fpdf.FPDF()
+        pdf.set_compression(False)
+        pdf.add_page()
+        pdf.image(BytesIO(svg.encode()), w=100)
+        return bytes(pdf.pages[1].contents)
+
+    assert render(size) == render("")
+
+
+def test_svg_negative_use_size_falls_back_to_the_symbol_size():
+    def render(width):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">'
+            '<symbol id="s" viewBox="0 0 10 10" width="30">'
+            '<rect width="10" height="10"/></symbol>'
+            f'<use href="#s" {width} height="30"/></svg>'
+        )
+        pdf = fpdf.FPDF()
+        pdf.set_compression(False)
+        pdf.add_page()
+        pdf.image(BytesIO(svg.encode()), w=100)
+        return bytes(pdf.pages[1].contents)
+
+    assert render('width="-20"') == render('width="30"')
